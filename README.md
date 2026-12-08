@@ -24,7 +24,8 @@ cd backend
 cp .env.example .env
 # Edit .env with your MONGO_URI, JWT_SECRET, and PORT (default: 5000)
 npm install
-npm start
+npm run seed   # Seeds 4 hubs (including 1 non-operational hub) and test accounts
+npm start      # Starts the API using `node server.js`
 ```
 
 ### 3. Frontend (`/frontend`)
@@ -35,3 +36,22 @@ cp .env.example .env
 npm install
 npm run dev
 ```
+
+---
+
+## Task 2: Lazy Loading Bundle Size Comparison
+
+Measured with `npm run build` (`vite build`) before and after code-splitting `AgentPanel` using `React.lazy` + `Suspense`:
+
+| Build Variant | Main JS Bundle Size | Separate `AgentPanel` Chunk |
+| --- | --- | --- |
+| Before lazy loading (static import) | `343.37 kB` (gzip: `110.91 kB`) | None (bundled in main chunk) |
+| After lazy loading (`React.lazy`) | `342.94 kB` (gzip: `111.10 kB`) | `1.86 kB` (gzip: `0.73 kB`) |
+
+---
+
+## Task 3: Richardson Maturity Model Assessment
+
+**Level Reached: Level 2 (Resources + HTTP Verbs + HTTP Status Codes)**
+
+The API exposes distinct noun-based resource URIs (`/api/v1/hubs`, `/api/v1/parcels`, `/api/v1/parcels/my`) manipulated via standard HTTP verbs (`GET`, `POST`, `PATCH`) with meaningful status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`). It does not reach Level 3 because responses return JSON payloads without HATEOAS hypermedia control links (`_links`).

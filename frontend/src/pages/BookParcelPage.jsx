@@ -1,48 +1,53 @@
 import { useEffect, useState } from 'react';
-
-const FALLBACK_HUBS = [
-  { _id: 'hub-1', name: 'Mumbai Central Hub', city: 'Mumbai', pincode: '400001', isOperational: true },
-  { _id: 'hub-2', name: 'Bengaluru Tech Hub', city: 'Bengaluru', pincode: '560001', isOperational: true },
-  { _id: 'hub-3', name: 'Delhi North Hub', city: 'Delhi', pincode: '110001', isOperational: false },
-];
+import { useNavigate } from 'react-router-dom';
+import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 export default function BookParcelPage() {
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [hubs, setHubs] = useState([]);
+  const [hubsLoading, setHubsLoading] = useState(true);
+  const [hubsError, setHubsError] = useState('');
+
   const [originHubId, setOriginHubId] = useState('');
   const [destinationCity, setDestinationCity] = useState('');
   const [weightKg, setWeightKg] = useState('2');
   const [serviceType, setServiceType] = useState('standard');
-  const [hubNotice, setHubNotice] = useState('');
+
+  const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
     let ignore = false;
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
-    async function loadHubs() {
+    async function fetchHubs() {
+      setHubsLoading(true);
+      setHubsError('');
       try {
-        const res = await fetch(`${apiUrl}/hubs`);
-        if (!res.ok) throw new Error('Failed to load hubs');
-        const payload = await res.json();
-        const list = Array.isArray(payload) ? payload : payload.data || payload.hubs || [];
-        if (!ignore && list.length > 0) {
+        const res = await api.get('/hubs');
+        const list = res.data?.data || [];
+        if (!ignore) {
           setHubs(list);
-          const firstOperational = list.find((h) => h.isOperational !== false) || list[0];
-          setOriginHubId(firstOperational._id);
-          return;
+          if (list.length > 0) {
+            const firstOperational = list.find((h) => h.isOperational !== false) || list[0];
+            setOriginHubId(firstOperational._id);
+          }
         }
-        throw new Error('Empty hub list');
       } catch {
         if (!ignore) {
-          setHubs(FALLBACK_HUBS);
-          setOriginHubId(FALLBACK_HUBS[0]._id);
-          setHubNotice('Showing sample hubs until backend /api/v1/hubs is active.');
+          setHubsError('Unable to load origin hubs. Please try again.');
+        }
+      } finally {
+        if (!ignore) {
+          setHubsLoading(false);
         }
       }
     }
 
-    loadHubs();
+    fetchHubs();
     return () => {
       ignore = true;
     };
@@ -55,7 +60,7 @@ export default function BookParcelPage() {
     ? Math.round((50 + 20 * parsedWeight) * (serviceType === 'express' ? 1.5 : 1))
     : 0;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
     setConfirmation(null);
@@ -73,12 +78,42 @@ export default function BookParcelPage() {
       return;
     }
 
-    const previewTrackingId = `SP${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
-    setConfirmation({
-      trackingId: previewTrackingId,
-      charge: estimate,
-      destinationCity: destinationCity.trim(),
-    });
+    setSubmitting(true);
+    try {
+      const res = await api.post(
+        '/parcels',
+        {
+          originHubId,
+          destinationCity: destinationCity.trim(),
+          weightKg: parsedWeight,
+          serviceType,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const created = res.data?.data;
+      setConfirmation({
+        trackingId: created.trackingId,
+        charge: created.charge,
+        destinationCity: created.destinationCity,
+      });
+      setDestinationCity('');
+    } catch (err) {
+      if (err.response?.status === 401) {
+        logout();
+        navigate('/');
+        return;
+      }
+      setFormError(
+        err.response?.data?.message || 'Unable to book parcel. Please try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -95,9 +130,9 @@ export default function BookParcelPage() {
         </p>
       </div>
 
-      {hubNotice && (
-        <div className="mb-4 px-3.5 py-2.5 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-600">
-          {hubNotice}
+      {hubsError && (
+        <div className="mb-4 px-3.5 py-2.5 rounded-lg border border-red-200 bg-red-50 text-xs text-red-700">
+          {hubsError}
         </div>
       )}
 
@@ -140,14 +175,21 @@ export default function BookParcelPage() {
             id="origin-hub"
             value={originHubId}
             onChange={(e) => setOriginHubId(e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-md text-zinc-950 focus:outline-none focus:border-zinc-950"
+            disabled={hubsLoading || hubs.length === 0}
+            className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-md text-zinc-950 focus:outline-none focus:border-zinc-950 disabled:bg-zinc-50 disabled:text-zinc-400"
           >
-            {hubs.map((hub) => (
-              <option key={hub._id} value={hub._id}>
-                {hub.name} — {hub.city} ({hub.pincode})
-                {hub.isOperational === false ? ' [Offline]' : ''}
-              </option>
-            ))}
+            {hubsLoading ? (
+              <option value="">Loading hubs…</option>
+            ) : hubs.length === 0 ? (
+              <option value="">No hubs available</option>
+            ) : (
+              hubs.map((hub) => (
+                <option key={hub._id} value={hub._id}>
+                  {hub.name} — {hub.city} ({hub.pincode})
+                  {hub.isOperational === false ? ' [Offline]' : ''}
+                </option>
+              ))
+            )}
           </select>
         </div>
 
@@ -227,9 +269,10 @@ export default function BookParcelPage() {
 
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-md bg-zinc-950 hover:bg-zinc-800 text-white text-sm font-medium transition-colors cursor-pointer"
+            disabled={submitting || hubsLoading}
+            className="px-5 py-2.5 rounded-md bg-zinc-950 hover:bg-zinc-800 disabled:opacity-50 text-white text-sm font-medium transition-colors cursor-pointer"
           >
-            Confirm Booking
+            {submitting ? 'Booking…' : 'Confirm Booking'}
           </button>
         </div>
       </form>

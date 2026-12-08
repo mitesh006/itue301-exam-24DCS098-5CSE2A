@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
@@ -11,13 +12,14 @@ export default function LoginPage() {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   if (token) {
     return <Navigate to={role === 'agent' ? '/agent' : '/my-parcels'} replace />;
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -30,38 +32,37 @@ export default function LoginPage() {
       return;
     }
 
-    // Task 1 local session preview; Task 2 wires this to /api/v1/auth/*
-    const previewCustomer = {
-      id: 'preview-customer-1',
-      name: mode === 'register' ? name.trim() : email.split('@')[0],
-      email: email.trim().toLowerCase(),
-      phone: phone.trim(),
-      role: 'customer',
-    };
+    setSubmitting(true);
+    try {
+      if (mode === 'register') {
+        await api.post('/auth/register', {
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim(),
+        });
+      }
 
-    login({
-      customer: previewCustomer,
-      token: 'preview-jwt-token',
-      role: 'customer',
-    });
-    navigate('/my-parcels');
-  };
+      const res = await api.post('/auth/login', {
+        email: email.trim(),
+        password,
+      });
 
-  const handlePreviewLogin = (selectedRole) => {
-    login({
-      customer: {
-        id: selectedRole === 'agent' ? 'preview-agent-1' : 'preview-customer-1',
-        name: selectedRole === 'agent' ? 'Hub Agent' : 'Aarav Mehta',
-        email:
-          selectedRole === 'agent'
-            ? 'agent@swiftparcel.in'
-            : 'aarav@swiftparcel.in',
-        role: selectedRole,
-      },
-      token: `preview-${selectedRole}-token`,
-      role: selectedRole,
-    });
-    navigate(selectedRole === 'agent' ? '/agent' : '/my-parcels');
+      const { token: jwtToken, role: userRole, customer } = res.data;
+      login({
+        customer,
+        token: jwtToken,
+        role: userRole || customer?.role,
+      });
+      navigate((userRole || customer?.role) === 'agent' ? '/agent' : '/my-parcels');
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          'Authentication failed. Please check your credentials and try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -201,33 +202,18 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            className="w-full py-2.5 px-4 rounded-md bg-zinc-950 hover:bg-zinc-800 text-white text-sm font-medium transition-colors cursor-pointer"
+            disabled={submitting}
+            className="w-full py-2.5 px-4 rounded-md bg-zinc-950 hover:bg-zinc-800 disabled:opacity-50 text-white text-sm font-medium transition-colors cursor-pointer"
           >
-            {mode === 'login' ? 'Sign In' : 'Create Account'}
+            {submitting
+              ? mode === 'login'
+                ? 'Signing in…'
+                : 'Creating account…'
+              : mode === 'login'
+                ? 'Sign In'
+                : 'Create Account'}
           </button>
         </form>
-
-        <div className="mt-6 pt-5 border-t border-zinc-200">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 mb-2.5">
-            UI Preview Quick Access
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handlePreviewLogin('customer')}
-              className="px-3 py-1.5 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-xs font-medium text-zinc-700 transition-colors cursor-pointer"
-            >
-              Demo Customer
-            </button>
-            <button
-              type="button"
-              onClick={() => handlePreviewLogin('agent')}
-              className="px-3 py-1.5 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-xs font-medium text-zinc-700 transition-colors cursor-pointer"
-            >
-              Demo Agent
-            </button>
-          </div>
-        </div>
       </div>
     </section>
   );
