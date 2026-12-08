@@ -1,23 +1,50 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import NavBar from './components/NavBar';
+import ProtectedRoute from './components/ProtectedRoute';
+import LoginPage from './pages/LoginPage';
+import BookParcelPage from './pages/BookParcelPage';
+import MyParcelsPage from './pages/MyParcelsPage';
+import AgentPanel from './pages/AgentPanel';
+
 export default function App() {
   return (
-    <main className="min-h-screen bg-zinc-50 flex items-center justify-center p-6">
-      <div className="max-w-md w-full bg-white border border-zinc-200 rounded-lg p-6">
-        <div className="flex items-center justify-between mb-3">
-          <span className="font-mono text-xs uppercase tracking-wider text-zinc-500">
-            SwiftParcel System
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-            Scaffolded
-          </span>
+    <AuthProvider>
+      <BrowserRouter>
+        <div className="min-h-screen bg-zinc-50 text-zinc-950 flex flex-col">
+          <NavBar />
+          <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
+            <Routes>
+              <Route path="/" element={<LoginPage />} />
+              <Route
+                path="/book"
+                element={
+                  <ProtectedRoute>
+                    <BookParcelPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/my-parcels"
+                element={
+                  <ProtectedRoute>
+                    <MyParcelsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/agent"
+                element={
+                  <ProtectedRoute allowedRoles={['agent']}>
+                    <AgentPanel />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </main>
         </div>
-        <h1 className="text-lg font-semibold text-zinc-950 tracking-tight">
-          Courier Booking &amp; Tracking
-        </h1>
-        <p className="mt-1.5 text-sm text-zinc-500">
-          Frontend workspace initialized with Vite, React, and Tailwind CSS.
-        </p>
-      </div>
-    </main>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
