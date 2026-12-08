@@ -10,6 +10,9 @@ const authRoutes = require('./routes/authRoutes');
 const hubRoutes = require('./routes/hubRoutes');
 const parcelRoutes = require('./routes/parcelRoutes');
 
+// Register async event listeners once at server startup
+require('./listeners/notificationListener');
+
 dotenv.config();
 
 const app = express();

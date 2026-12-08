@@ -1,9 +1,11 @@
 const express = require('express');
 const Hub = require('../models/Hub');
 const Parcel = require('../models/Parcel');
+const Customer = require('../models/Customer');
 const authGuard = require('../middleware/authGuard');
 const authorize = require('../middleware/authorize');
 const validateParcel = require('../middleware/validateParcel');
+const parcelEvents = require('../events/parcelEvents');
 
 const router = express.Router();
 
@@ -33,7 +35,11 @@ router.post(
         });
       }
 
-      const hub = await Hub.findById(originHubId);
+      const [hub, customer] = await Promise.all([
+        Hub.findById(originHubId),
+        Customer.findById(req.user.id).select('email').lean(),
+      ]);
+
       if (!hub) {
         return res.status(400).json({
           success: false,
@@ -63,6 +69,12 @@ router.post(
         status: 'booked',
       });
 
+      parcelEvents.emit('parcel-booked', {
+        trackingId: parcel.trackingId,
+        destinationCity: parcel.destinationCity,
+        email: customer?.email || '',
+      });
+
       return res.status(201).json({
         success: true,
         data: parcel,
@@ -72,6 +84,22 @@ router.post(
     }
   }
 );
+
+router.get('/', authGuard, authorize('agent'), async (req, res, next) => {
+  try {
+    const parcels = await Parcel.find()
+      .sort({ createdAt: -1 })
+      .populate('originHubId', 'name city')
+      .populate('customerId', 'name email');
+
+    return res.status(200).json({
+      success: true,
+      data: parcels,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 router.get('/my', authGuard, authorize('customer'), async (req, res, next) => {
   try {

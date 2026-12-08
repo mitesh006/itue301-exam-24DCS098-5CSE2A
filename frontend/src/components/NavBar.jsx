@@ -25,7 +25,7 @@ export default function NavBar() {
       <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <Link
-            to={token ? '/my-parcels' : '/'}
+            to={token ? (role === 'agent' ? '/agent' : '/my-parcels') : '/'}
             className="flex items-center gap-2 text-zinc-950 font-semibold tracking-tight"
           >
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-600" />
@@ -37,12 +37,16 @@ export default function NavBar() {
 
           {token && (
             <nav className="flex items-center gap-1" aria-label="Main navigation">
-              <Link to="/book" className={navLinkClass('/book')}>
-                Book Parcel
-              </Link>
-              <Link to="/my-parcels" className={navLinkClass('/my-parcels')}>
-                My Parcels
-              </Link>
+              {role !== 'agent' && (
+                <>
+                  <Link to="/book" className={navLinkClass('/book')}>
+                    Book Parcel
+                  </Link>
+                  <Link to="/my-parcels" className={navLinkClass('/my-parcels')}>
+                    My Parcels
+                  </Link>
+                </>
+              )}
               {role === 'agent' && (
                 <Link to="/agent" className={navLinkClass('/agent')}>
                   Agent Panel
